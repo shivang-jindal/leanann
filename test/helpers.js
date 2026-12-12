@@ -124,7 +124,7 @@ export function capture() {
 export function fakeEmbedExec({ dims = 16, fail = false, wrongDims = false } = {}) {
   return async (cmd) => {
     if (fail) throw new Error('embedder exploded');
-    const parts = cmd.trim().split(/\s+/);
+    const parts = [...cmd.trim().matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
     const inPath = parts[parts.length - 2];
     const outPath = parts[parts.length - 1];
     const lines = fs.readFileSync(inPath, 'utf8').split('\n').filter((l) => l.trim());

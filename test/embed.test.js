@@ -62,6 +62,38 @@ test('embedViaCommand: happy path returns vectors in input order', async () => {
   assert.deepEqual(leftovers, [], 'temp exchange files must be cleaned up');
 });
 
+test('embedViaCommand: quoted temp paths stay intact', async () => {
+  const dir = path.join(tmpdir('embed'), 'temp files with spaces');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const cmd of [
+    'fake-embed {input} {output}',
+    'fake-embed "{input}" "{output}"',
+    "fake-embed '{input}' '{output}'",
+  ]) {
+    const vecs = await embedViaCommand(cmd, ['space-safe'], {
+      dims: 16,
+      exec: fakeEmbedExec({ dims: 16 }),
+      makeTmpDir: () => dir,
+    });
+    assert.equal(vecs.length, 1, cmd);
+    assert.equal(vecs[0].length, 16, cmd);
+    assert.deepEqual(fs.readdirSync(dir), [], cmd);
+  }
+
+  // A path containing "$&" must be inserted literally, not expanded as a
+  // String.replace replacement pattern.
+  const dollar = path.join(tmpdir('embed'), 'dollar $& dir');
+  fs.mkdirSync(dollar, { recursive: true });
+  const vecs = await embedViaCommand('fake-embed {input} {output}', ['literal'], {
+    dims: 8,
+    exec: fakeEmbedExec({ dims: 8 }),
+    makeTmpDir: () => dollar,
+  });
+  assert.equal(vecs.length, 1);
+  assert.equal(vecs[0].length, 8);
+  assert.deepEqual(fs.readdirSync(dollar), []);
+});
+
 test('embedViaCommand: requires {input} and {output} placeholders', async () => {
   await assert.rejects(
     () => embedViaCommand('embed everything', ['a'], { dims: 4, exec: fakeEmbedExec() }),
@@ -96,7 +128,7 @@ test('embedViaCommand: wrong dims from the embedder is caught', async () => {
 test('embedViaCommand: missing output rows are counted honestly', async () => {
   const dir = tmpdir('embed');
   const shortExec = async (cmd) => {
-    const parts = cmd.trim().split(/\s+/);
+    const parts = [...cmd.trim().matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
     fs.writeFileSync(parts[parts.length - 1], JSON.stringify({ i: 0, vector: [1, 2] }) + '\n');
   };
   await assert.rejects(
@@ -108,7 +140,7 @@ test('embedViaCommand: missing output rows are counted honestly', async () => {
 test('embedViaCommand: output size cap is enforced', async () => {
   const dir = tmpdir('embed');
   const bigExec = async (cmd) => {
-    const parts = cmd.trim().split(/\s+/);
+    const parts = [...cmd.trim().matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
     const row = { i: 0, vector: Array(16).fill(1) };
     fs.writeFileSync(parts[parts.length - 1], (JSON.stringify(row) + '\n').repeat(50));
   };

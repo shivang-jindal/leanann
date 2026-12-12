@@ -1,5 +1,7 @@
 # leanann — vector search that fits your RAM budget
 
+[![ci](https://github.com/shivang-jindal/leanann/actions/workflows/ci.yml/badge.svg)](https://github.com/shivang-jindal/leanann/actions/workflows/ci.yml)
+
 > **The AirLLM trick, for indices.** AirLLM runs a 70B model on a 4GB laptop by
 > keeping only the *active layer* in RAM and paging the rest between disk and
 > CPU. leanann does the same thing to a search index: a 10-million-vector index
@@ -12,6 +14,21 @@
 **Archetype:** CLI + library + GitHub Action · **Buzz:** 🔥🔥🔥🔥🔥 · **Moat:** budget-enforced correctness
 
 ---
+
+## Install
+
+Requires Node.js >= 20. Zero dependencies — nothing to install besides this package.
+
+```bash snipci="skip reason=install"
+npm install -g leanann    # or: npx leanann --help (no install)
+leanann --help
+```
+
+## 60-second demo
+
+```bash snipci="skip reason=demo"
+node src/cli.js index corpus.jsonl --out .leanann --embed hash
+```
 
 ## The problem
 
@@ -103,6 +120,8 @@ typos — the keyword side catches what the quantized vector side blurs, and
     (`ollama`, `text-embeddings-inference`, a Python script…). leanann ships
     no model and makes no model claims; you bring embeddings, it runs them
     cheap. `{input}`/`{output}` JSONL placeholders, timeout + output caps.
+    Paths are quoted automatically (or keep your own quotes around placeholders)
+    so temp paths with spaces work on Windows and POSIX shells.
   - pass-through — a `vector` field in your JSONL is used directly.
 - **`leanann search <query>`** — `--mode hybrid|vector|bm25`, `--k`, `--ef`,
   `--explain` (per-source ranks + fusion), `--json`.
@@ -243,7 +262,7 @@ node src/cli.js index corpus.jsonl --out .leanann --embed hash
 node src/cli.js search "connection reset" --out .leanann --k 5 --explain
 node src/cli.js bench corpus.jsonl --budget-mb 64 --k 10   # recall vs exact, RSS, disk
 node src/cli.js stats --out .leanann --json
-node --test test/                                          # 134 tests
+node --test test/                                          # 135 tests
 ```
 
 (`test/index.js` is the Node ≥ 21 bootstrap: `node --test test/` matches the
@@ -251,7 +270,7 @@ directory as a glob, so the shim imports every `*.test.js`. Inert elsewhere.)
 
 ## v0 status
 
-**Shipped, covered by 134 passing tests:**
+**Shipped, covered by 135 passing tests:**
 
 - **Budget engine** — `Budget` + `PageCache` with LRU eviction, hard caps,
   hit/miss/eviction/bytes accounting, and config-time validation (page > budget

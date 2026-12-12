@@ -24,5 +24,11 @@
     "rag",
     "similarity-search",
     "zero-dependency"
+  ],
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
   ]
 }

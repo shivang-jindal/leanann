@@ -30,6 +30,32 @@ export function validateEmbedding(v, dims, where) {
   return Float32Array.from(v);
 }
 
+function substitutePath(cmd, placeholder, filePath) {
+  const index = cmd.indexOf(placeholder);
+  if (index < 0) return cmd;
+
+  // Paths under the OS temp directory often contain spaces on Windows. Work out
+  // whether the placeholder already sits inside a quoted region (either quote
+  // style, including a larger token such as "--in={input}") so we never add a
+  // second layer of quotes. Bare placeholders get double quotes.
+  let inDouble = false;
+  let inSingle = false;
+  for (let i = 0; i < index; i += 1) {
+    const ch = cmd[i];
+    if (ch === '"' && !inSingle) inDouble = !inDouble;
+    else if (ch === "'" && !inDouble) inSingle = !inSingle;
+  }
+
+  let replacement;
+  if (inDouble) replacement = filePath.replace(/"/g, '\\"');
+  else if (inSingle) replacement = filePath.replace(/'/g, `'\\''`);
+  else replacement = `"${filePath}"`;
+
+  // Slice rather than String.replace: a path containing "$&" or "$1" must be
+  // inserted literally, not expanded as a replacement pattern.
+  return cmd.slice(0, index) + replacement + cmd.slice(index + placeholder.length);
+}
+
 // Run the user's embedder over texts.
 //   {input}  -> JSONL  [{"i":0,"text":"..."}, ...]
 //   {output} -> JSONL  [{"i":0,"vector":[...]}, ...]
@@ -48,7 +74,7 @@ export async function embedViaCommand(cmd, texts, {
   const dir = makeTmpDir();
   const inputPath = join(dir, `leanann-embed-${process.pid}-${Date.now()}.in.jsonl`);
   const outputPath = join(dir, `leanann-embed-${process.pid}-${Date.now()}.out.jsonl`);
-  const finalCmd = cmd.replace('{input}', inputPath).replace('{output}', outputPath);
+  const finalCmd = substitutePath(substitutePath(cmd, '{input}', inputPath), '{output}', outputPath);
 
   await writeFile(inputPath, texts.map((t, i) => JSON.stringify({ i, text: t })).join('\n') + '\n', 'utf8');
   try {
