@@ -173,3 +173,35 @@ test('makeEmbedder: hash and embed-cmd wiring', async () => {
   await assert.rejects(() => makeEmbedder({ embed: 'bogus', dims: 8 }), /unknown embedder/);
   await assert.rejects(() => makeEmbedder({ embed: 'none', dims: 8 }), /--embed none/);
 });
+
+test('embed-cmd: duplicate indexes and malformed rows are rejected with clear errors', async () => {
+  const fs = await import('node:fs');
+  const outPathOf = (cmd) => {
+    const parts = [...cmd.trim().matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+    return parts[parts.length - 1];
+  };
+  const writeOut = (rows) => async (cmd) => {
+    fs.writeFileSync(outPathOf(cmd), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    return undefined;
+  };
+
+  const dup = await makeEmbedder({ embed: 'vector', embedCmd: 'e {input} {output}', dims: 4, exec: writeOut([
+    { i: 0, vector: [1, 0, 0, 0] }, { i: 0, vector: [0, 1, 0, 0] },
+  ]) });
+  await assert.rejects(() => dup(['a']), /duplicate vector for row 0/);
+
+  const writeRaw = (text) => async (cmd) => {
+    fs.writeFileSync(outPathOf(cmd), text);
+    return undefined;
+  };
+
+  const bad = await makeEmbedder({ embed: 'vector', embedCmd: 'e {input} {output}', dims: 4, exec: writeRaw(
+    '{"i":0,"vector":[1,0,0,0]}\n{ broken\n',
+  ) });
+  await assert.rejects(() => bad(['a', 'b']), /invalid JSON in output line/);
+
+  const missing = await makeEmbedder({ embed: 'vector', embedCmd: 'e {input} {output}', dims: 4, exec: writeOut([
+    { i: 1, vector: [0, 1, 0, 0] },
+  ]) });
+  await assert.rejects(() => missing(['a', 'b']), /expected 2 vectors, got 1 \(missing row 0\)/);
+});

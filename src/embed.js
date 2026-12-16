@@ -88,18 +88,26 @@ export async function embedViaCommand(cmd, texts, {
       throw new Error(`embed-cmd: output exceeds ${maxOutputBytes} bytes cap`);
     }
     const vectors = new Array(texts.length).fill(null);
-    let seen = 0;
     for (const line of raw.split('\n')) {
       if (!line.trim()) continue;
-      const row = JSON.parse(line);
+      let row;
+      try {
+        row = JSON.parse(line);
+      } catch {
+        throw new Error(`embed-cmd: invalid JSON in output line: ${line.slice(0, 80)}`);
+      }
       if (!Number.isInteger(row.i) || row.i < 0 || row.i >= texts.length) {
         throw new Error(`embed-cmd: bad index ${row.i} in output`);
       }
+      // A duplicate index would overwrite a vector and inflate the count, so
+      // reject it instead of silently losing one row.
+      if (vectors[row.i] !== null) throw new Error(`embed-cmd: duplicate vector for row ${row.i}`);
       vectors[row.i] = validateEmbedding(row.vector, dims, `embed-cmd row ${row.i}`);
-      seen += 1;
     }
-    if (seen !== texts.length) {
-      throw new Error(`embed-cmd: expected ${texts.length} vectors, got ${seen}`);
+    const missing = vectors.findIndex((v) => v === null);
+    if (missing !== -1) {
+      const got = vectors.filter((v) => v !== null).length;
+      throw new Error(`embed-cmd: expected ${texts.length} vectors, got ${got} (missing row ${missing})`);
     }
     return vectors;
   } finally {

@@ -61,6 +61,16 @@ test('JSONL: invalid JSON and missing text report the line number', async () => 
   await assert.rejects(() => collect(readCorpus({ input: noText })), /needs a "text" field/);
 });
 
+test('JSONL: duplicate ids are rejected instead of silently overwriting', async () => {
+  const dir = tmpdir('corpus');
+  const dup = path.join(dir, 'dup.jsonl');
+  writeJsonl(dup, [{ id: 'a', text: 'first' }, { id: 'a', text: 'second' }]);
+  await assert.rejects(
+    () => collect(readCorpus({ input: dup })),
+    (err) => err instanceof CorpusError && /dup\.jsonl:2: duplicate document id "a"/.test(err.message),
+  );
+});
+
 test('JSONL: empty corpus and missing input are honest errors', async () => {
   const dir = tmpdir('corpus');
   const empty = path.join(dir, 'empty.jsonl');

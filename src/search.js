@@ -112,8 +112,18 @@ async function readMeta(dir, docId) {
       if (bytesRead < need) throw new StoreError(`meta.bin truncated: doc ${docId} record needs ${need} bytes, has ${bytesRead}`);
       const id = full.subarray(p, p + idLen).toString('utf8');
       p += idLen;
-      const [pvLen, p2] = varintDecode(full, p);
+      let pvLen, p2;
+      try {
+        [pvLen, p2] = varintDecode(full, p);
+      } catch (err) {
+        throw new StoreError(`meta.bin truncated: doc ${docId} preview length unreadable (${err.message})`);
+      }
       const pvStart = off + p2;
+      // Bound the allocation by what the file can actually hold: a corrupt
+      // varint must not be able to request an arbitrarily large buffer.
+      if (pvStart + pvLen > st.size) {
+        throw new StoreError(`meta.bin truncated: doc ${docId} preview needs ${pvLen} bytes at ${pvStart} beyond EOF ${st.size}`);
+      }
       const pvBuf = Buffer.alloc(pvLen);
       await mf.read(pvBuf, 0, pvLen, pvStart);
       return { id, preview: pvBuf.toString('utf8') };

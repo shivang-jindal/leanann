@@ -89,6 +89,7 @@ export async function* readCorpus({ input, exclude = [], dims = null }) {
   if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1);
   let n = 0;
   let lineNo = 0;
+  const seenIds = new Set();
   for (const line of raw.split('\n')) {
     lineNo += 1;
     if (line.trim() === '') continue;
@@ -115,6 +116,10 @@ export async function* readCorpus({ input, exclude = [], dims = null }) {
       vector = row.vector;
     }
     const id = typeof row.id === 'string' && row.id !== '' ? row.id : `doc-${n}`;
+    // Duplicate ids would silently overwrite each other downstream (search
+    // results, previews, graph edges), so reject them at the source.
+    if (seenIds.has(id)) throw new CorpusError(`${input}:${lineNo}: duplicate document id "${id}"`);
+    seenIds.add(id);
     yield { id, text: text ?? '', vector };
     n += 1;
   }
