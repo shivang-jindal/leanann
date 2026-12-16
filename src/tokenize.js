@@ -1,8 +1,10 @@
 // tokenize.js — deterministic tokenizer shared by BM25 and the hash embedder.
 //
-// v0 scope (documented in SPEC §4.1): case folding, [a-z0-9_]+ runs, CJK
-// unigrams, drop short tokens (unless numeric), English stopword list.
-// No stemming — deferred to v1, and honestly labeled.
+// Scope (documented in SPEC §4.1): case folding, NFC normalization, Unicode
+// letter/number runs (ASCII plus accented Latin, Cyrillic, Greek, Arabic,
+// Hebrew, Devanagari, ...), CJK-range codepoints as unigrams, drop short
+// tokens (unless numeric), English stopword list. No stemming — deferred
+// to v1, and honestly labeled.
 
 export const STOPWORDS = new Set([
   'a', 'an', 'and', 'are', 'as', 'at', 'be', 'been', 'but', 'by', 'can', 'did',
@@ -13,27 +15,51 @@ export const STOPWORDS = new Set([
   'which', 'who', 'why', 'will', 'with', 'you', 'your',
 ]);
 
-const CJK = /[㐀-䶿一-鿿豈-﫿぀-ヿ]/;
-const RUN = /[a-z0-9_]+/g;
+// `u` flag matters: without it the class matches UTF-16 code UNITS, and the
+// high surrogate of astral characters (emoji etc., U+1F525 = D83D DD25) fell
+// inside the last range — emoji became "CJK" unigram tokens.
+const CJK = /[㐀-䶿一-鿿豈-﫿぀-ヿ]/u;
+// Any Unicode letter, number, or combining mark continues a run, plus
+// underscore (identifiers) and ZWJ/ZWNJ (joiners inside Persian/Arabic words).
+// Everything else — whitespace, punctuation, emoji, symbols — separates.
+// Before this, runs were [a-z0-9_] only: accented words truncated at the
+// accent ("café" -> "caf") and Cyrillic/Greek/Arabic/Hebrew text produced
+// no tokens at all, silently indexing as empty documents.
+const RUN_CHAR = /[\p{L}\p{N}\p{M}_\u200C\u200D]/u;
+const NUMERIC = /^[\p{N}]+$/u;
 
-// Returns an array of tokens. Deterministic for a given input.
+// Returns an array of tokens in source order. Deterministic for a given input.
 export function tokenize(text, { stop = true } = {}) {
-  const src = String(text ?? '').toLowerCase();
+  // NFC first: composed ("é" U+00E9) and decomposed ("e" + U+0301) spellings
+  // of the same word must tokenize identically.
+  const src = String(text ?? '').normalize('NFC').toLowerCase();
   const out = [];
-  let m;
-  RUN.lastIndex = 0;
-  while ((m = RUN.exec(src)) !== null) {
-    const tok = m[0];
-    const numeric = /^\d+$/.test(tok);
-    if (tok.length < 2 && !numeric) continue;
-    if (stop && STOPWORDS.has(tok)) continue;
+  let run = '';
+  const flush = () => {
+    if (run === '') return;
+    const tok = run;
+    run = '';
+    const numeric = NUMERIC.test(tok);
+    if ([...tok].length < 2 && !numeric) return;
+    if (stop && STOPWORDS.has(tok)) return;
     out.push(tok);
-  }
-  // CJK: one token per character (unigrams). Honest v0 limitation — no
-  // segmentation, no n-grams — but deterministic and better than dropping.
+  };
   for (const ch of src) {
-    if (CJK.test(ch)) out.push(ch);
+    // CJK (incl. Hangul syllables, covered by the wide third range): one
+    // token per character (unigrams). Honest v0 limitation — no
+    // segmentation, no n-grams — but deterministic and better than dropping.
+    if (CJK.test(ch)) {
+      flush();
+      out.push(ch);
+      continue;
+    }
+    if (RUN_CHAR.test(ch)) {
+      run += ch;
+      continue;
+    }
+    flush();
   }
+  flush();
   return out;
 }
 

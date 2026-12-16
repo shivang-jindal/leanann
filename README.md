@@ -141,6 +141,8 @@ typos — the keyword side catches what the quantized vector side blurs, and
   fixed-stride record file behind the same page cache.
 - **BM25 inverted index** — k1/b saturation, smoothed idf, delta+varint
   postings built via external run-merge so *build* respects the budget too.
+  Unicode-aware tokenizer (accented/Cyrillic/Greek/Arabic words stay whole;
+  CJK/Hangul codepoints become unigrams).
 - **Reciprocal Rank Fusion** — parameter-free hybrid fusion (`--rrf-k`,
   default 60).
 - **`--embed-cmd` + `--exclude`** — glob excludes merged with `.leanannignore`.
@@ -262,7 +264,7 @@ node src/cli.js index corpus.jsonl --out .leanann --embed hash
 node src/cli.js search "connection reset" --out .leanann --k 5 --explain
 node src/cli.js bench corpus.jsonl --budget-mb 64 --k 10   # recall vs exact, RSS, disk
 node src/cli.js stats --out .leanann --json
-node --test test/                                          # 135 tests
+node --test test/                                          # 142 tests
 ```
 
 (`test/index.js` is the Node ≥ 21 bootstrap: `node --test test/` matches the
@@ -270,7 +272,7 @@ directory as a glob, so the shim imports every `*.test.js`. Inert elsewhere.)
 
 ## v0 status
 
-**Shipped, covered by 135 passing tests:**
+**Shipped, covered by 142 passing tests:**
 
 - **Budget engine** — `Budget` + `PageCache` with LRU eviction, hard caps,
   hit/miss/eviction/bytes accounting, and config-time validation (page > budget

@@ -89,6 +89,42 @@ test('usage errors: missing operands and bad flag values -> 2', async () => {
   }
 });
 
+test('unknown flags are usage errors, not silently ignored', async () => {
+  const dir = tmpdir('cli-unknownflag');
+  const cases = [
+    { argv: ['search', 'q', '--bogus', 'x'], msg: /unknown flag --bogus/ },
+    { argv: ['index', 'x.jsonl', '--mx', '4'], msg: /unknown flag --mx/ },
+    { argv: ['stats', '--outt', 'idx'], msg: /unknown flag --outt/ },
+    { argv: ['index', 'x.jsonl', '--embed', 'bogus'], msg: /--embed must be hash\|none/ },
+    { argv: ['bench', 'x.jsonl', '--embed', 'bogus'], msg: /--embed must be hash\|none/ },
+  ];
+  for (const { argv, msg } of cases) {
+    const { code, cap } = await run(argv, { cwd: () => dir });
+    assert.equal(code, 2, `${argv.join(' ')} -> exit 2 (got ${code})`);
+    assert.match(cap.errors(), msg, `${argv.join(' ')}`);
+  }
+});
+
+test('invalid config values are usage errors (exit 2), like bad flags', async () => {
+  const { dir } = await pipelineFixture('cli-badcfgvalues', 4);
+  const cwd = () => dir;
+
+  fs.writeFileSync(path.join(dir, 'leanann.config.json'), JSON.stringify({ dims: 'abc' }));
+  let r = await run(['index', 'corpus.jsonl', '--out', 'idx'], { cwd });
+  assert.equal(r.code, 2, r.cap.errors());
+  assert.match(r.cap.errors(), /--dims must be an integer/);
+
+  fs.writeFileSync(path.join(dir, 'leanann.config.json'), JSON.stringify({ k: 9999, dims: 16, m: 4 }));
+  r = await run(['index', 'corpus.jsonl', '--out', 'idx'], { cwd });
+  assert.equal(r.code, 2, r.cap.errors());
+  assert.match(r.cap.errors(), /--k must be <= 256/);
+
+  // flags still override a bad config value for the same knob
+  fs.writeFileSync(path.join(dir, 'leanann.config.json'), JSON.stringify({ dims: 'abc' }));
+  r = await run(['index', 'corpus.jsonl', '--out', 'idx', ...FAST_FLAGS], { cwd });
+  assert.equal(r.code, 0, `flag dims overrides bad config dims: ${r.cap.errors()}`);
+});
+
 test('search on a missing index: exit 3 with the fix', async () => {
   const dir = tmpdir('cli-missing');
   const { code, cap } = await run(['search', 'anything', '--out', path.join(dir, 'nope')]);

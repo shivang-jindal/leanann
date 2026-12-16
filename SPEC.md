@@ -170,9 +170,14 @@ reported in `stats`).
 
 ### 4.1 Tokenizer
 
-`[a-z0-9_]+` runs after case folding; CJK codepoints → per-char unigrams;
-tokens `< 2` chars dropped unless numeric; English stopword list dropped
-(`stop=true`). **No stemming in v0** (documented deferral).
+NFC-normalized, case-folded Unicode letter/number runs (`\p{L}\p{N}\p{M}`
+plus `_` and ZWJ/ZWNJ — ASCII `[a-z0-9_]+` is the common case; accented
+Latin, Cyrillic, Greek, Arabic, Hebrew, and Devanagari words stay whole
+instead of truncating at the first non-ASCII char or vanishing entirely);
+CJK-range codepoints (incl. Hangul syllables) → per-char unigrams; tokens
+`< 2` codepoints dropped unless numeric; English stopword list dropped
+(`stop=true`); tokens emit in source order. **No stemming in v0**
+(documented deferral).
 
 ### 4.2 Embedding
 

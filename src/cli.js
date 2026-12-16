@@ -127,9 +127,30 @@ class UsageError extends Error {
   }
 }
 
+// Every flag accepted by any command. Unknown flags are usage errors:
+// silently ignoring a typo like `--mx` (for `--m`) would build an index
+// with different settings than the user asked for, with no signal.
+const KNOWN_FLAGS = new Set([
+  'budget-mb', 'check', 'dims', 'ef', 'embed', 'embed-cmd', 'exact-cap',
+  'exclude', 'explain', 'graph-m', 'help', 'index', 'iters', 'json', 'k',
+  'k-means-k', 'm', 'mode', 'out', 'page-kb', 'queries', 'quiet', 'rrf-k',
+  'sample', 'seed', 'version',
+]);
+
+function assertKnownFlags(flags) {
+  for (const name of flags.keys()) {
+    if (!KNOWN_FLAGS.has(name)) {
+      throw new UsageError(`unknown flag --${name} (run leanann --help)`);
+    }
+  }
+}
+
 function intFlag(flags, name, def, { min = null, max = null } = {}) {
-  if (!flags.has(name)) return def;
-  const raw = flags.get(name);
+  // Validate the RESOLVED value, whatever its source: a bad flag and a bad
+  // config-file value are the same kind of usage error. (Config values used
+  // to bypass integer/min/max checks entirely and surface later as exit 3
+  // with a stack trace — e.g. config dims:"abc" -> "RangeError: bad dims NaN".)
+  const raw = flags.has(name) ? flags.get(name) : def;
   const v = Number(raw);
   if (!Number.isInteger(v)) throw new UsageError(`--${name} must be an integer, got "${raw}"`);
   if (min !== null && v < min) throw new UsageError(`--${name} must be >= ${min}, got ${v}`);
@@ -172,6 +193,7 @@ export async function main(argv, deps = {}) {
   let parsed;
   try {
     parsed = parseArgs(argv);
+    assertKnownFlags(parsed.flags);
   } catch (e) {
     err(`leanann: ${e.message}\n`);
     return 2;
@@ -212,11 +234,16 @@ export async function main(argv, deps = {}) {
         return res.stale ? 1 : 0;
       }
 
+      const embedCmd = merged('embedCmd', merged('embed-cmd', null)) ?? null;
+      const embed = String(merged('embed', 'hash'));
+      if (!embedCmd && embed !== 'hash' && embed !== 'none') {
+        throw new UsageError(`--embed must be hash|none, got "${embed}"`);
+      }
       const result = await buildIndex({
         input,
         out: outDir,
-        embed: String(merged('embed', 'hash')),
-        embedCmd: merged('embedCmd', merged('embed-cmd', null)) ?? null,
+        embed,
+        embedCmd,
         dims: intFlag(flags, 'dims', Number(merged('dims', 384)), { min: 2 }),
         m: intFlag(flags, 'm', Number(merged('m', 8)), { min: 1 }),
         k: intFlag(flags, 'k', Number(merged('k', 256)), { min: 2, max: 256 }),
@@ -277,6 +304,11 @@ export async function main(argv, deps = {}) {
       if (positional.length < 2) throw new UsageError('bench requires <input> (jsonl file or directory)');
       const input = resolve(cwd(), positional[1]);
       const exclude = await ignorePatterns(cwd(), flags, config);
+      const benchEmbedCmd = merged('embedCmd', merged('embed-cmd', null)) ?? null;
+      const benchEmbed = String(merged('embed', 'hash'));
+      if (!benchEmbedCmd && benchEmbed !== 'hash' && benchEmbed !== 'none') {
+        throw new UsageError(`--embed must be hash|none, got "${benchEmbed}"`);
+      }
       const report = await bench({
         input,
         index: flags.has('index') ? resolve(cwd(), String(flags.get('index'))) : null,
@@ -287,8 +319,8 @@ export async function main(argv, deps = {}) {
         exactCap: intFlag(flags, 'exact-cap', Number(merged('exactCap', merged('exact-cap', 50000))), { min: 1 }),
         ef: intFlag(flags, 'ef', Number(merged('ef', 64)), { min: 1 }),
         seed: intFlag(flags, 'seed', Number(merged('seed', 42))),
-        embed: String(merged('embed', 'hash')),
-        embedCmd: merged('embedCmd', merged('embed-cmd', null)) ?? null,
+        embed: benchEmbed,
+        embedCmd: benchEmbedCmd,
         dims: intFlag(flags, 'dims', Number(merged('dims', 384)), { min: 2 }),
         m: intFlag(flags, 'm', Number(merged('m', 8)), { min: 1 }),
         // k-means k, NOT `--k`: bench's --k is the top-k for the report
@@ -371,4 +403,4 @@ if (invokedDirectly) {
   process.exitCode = await main(process.argv.slice(2));
 }
 
-export const _internal = { parseArgs, UsageError, intFlag, strFlag, HELP, VERSION };
+export const _internal = { parseArgs, assertKnownFlags, KNOWN_FLAGS, UsageError, intFlag, strFlag, HELP, VERSION };

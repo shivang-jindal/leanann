@@ -32,6 +32,14 @@ test('hashEmbed: different texts produce different vectors', () => {
   assert.notDeepEqual(Array.from(a), Array.from(b));
 });
 
+test('hashEmbed: non-Latin text embeds to a non-zero vector', () => {
+  // Cyrillic used to tokenize to nothing -> the honest zero vector for real text.
+  const v = hashEmbed('база данных подключение', 32);
+  assert.ok(Array.from(v).some((x) => x !== 0));
+  const accented = hashEmbed('café résumé', 32);
+  assert.ok(Array.from(accented).some((x) => x !== 0));
+});
+
 test('hashEmbed validates dims', () => {
   assert.throws(() => hashEmbed('x', 1), /bad dims/);
   assert.throws(() => hashEmbed('x', 2.5), /bad dims/);

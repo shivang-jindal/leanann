@@ -34,6 +34,29 @@ test('tokenize emits CJK codepoints as unigrams', () => {
   assert.deepEqual(toks, ['数', '据', '库', '连', '接']);
 });
 
+test('tokenize keeps accented letters whole, NFC and NFD agree', () => {
+  assert.deepEqual(tokenize('café résumé'), ['café', 'résumé']);
+  // decomposed spelling (e + combining acute) tokenizes identically
+  assert.deepEqual(tokenize('cafe\u0301 re\u0301sume\u0301'), ['café', 'résumé']);
+});
+
+test('tokenize handles non-Latin scripts instead of dropping them', () => {
+  assert.deepEqual(tokenize('база данных'), ['база', 'данных']);
+  assert.deepEqual(tokenize('βάση δεδομένων'), ['βάση', 'δεδομένων']);
+  assert.deepEqual(tokenize('قاعدة البيانات'), ['قاعدة', 'البيانات']);
+  assert.deepEqual(tokenize('מסד נתונים'), ['מסד', 'נתונים']);
+  assert.deepEqual(tokenize('डेटाबेस कनेक्शन'), ['डेटाबेस', 'कनेक्शन']);
+});
+
+test('tokenize preserves source order across Latin and CJK runs', () => {
+  assert.deepEqual(tokenize('hello 世界 world'), ['hello', '世', '界', 'world']);
+});
+
+test('tokenize treats emoji and punctuation as separators', () => {
+  assert.deepEqual(tokenize('cache 🔥 miss'), ['cache', 'miss']);
+  assert.deepEqual(tokenize('pool_size: 42 connections!'), ['pool_size', '42', 'connections']);
+});
+
 test('tokenize handles empty and nullish input', () => {
   assert.deepEqual(tokenize(''), []);
   assert.deepEqual(tokenize(null), []);
